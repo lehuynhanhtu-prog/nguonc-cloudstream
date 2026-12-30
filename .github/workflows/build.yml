@@ -164,7 +164,8 @@ jobs:
       - name: Run MyStream inside official CloudStream
         uses: reactivecircus/android-emulator-runner@v2
         env:
-          CLOUDSTREAM_APK: /tmp/nguonc-build/MyStream.cs3
+          CLOUDSTREAM_APK: /tmp/cloudstream.apk
+          PLUGIN_CS3: /tmp/nguonc-build/MyStream.cs3
         with:
           api-level: 30
           arch: x86_64
