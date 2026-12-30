@@ -52,6 +52,10 @@ def find_node(root, *, resource_suffix=None, text=None, contains_text=None):
         return node
     return None
 
+def first_node(*nodes):
+    # Do not chain with "or": an ElementTree element without children is falsy.
+    return next((node for node in nodes if node is not None), None)
+
 def wait_node(timeout=30, **selector):
     end = time.time() + timeout
     last_xml = ""
@@ -78,7 +82,7 @@ def raw_bounds(xml, resource_suffix):
     # Match resource-id and bounds directly as a fallback.
     rx = re.compile(
         r'<node[^>]*resource-id="[^"]*' + re.escape(resource_suffix) +
-        r'"[^>]*bounds="(\\[\\d+,\\d+\\]\\[\\d+,\\d+\\])"'
+        r'"[^>]*bounds="(\[\d+,\d+\]\[\d+,\d+\])"'
     )
     m = rx.search(xml or "")
     return m.group(1) if m else None
@@ -113,10 +117,10 @@ def clear_runtime_permissions(timeout=20):
     end = time.time() + timeout
     while time.time() < end:
         root, _ = dump_ui()
-        allow = (
-            find_node(root, resource_suffix=":id/permission_allow_button")
-            or find_node(root, text="Allow")
-            or find_node(root, contains_text="While using the app")
+        allow = first_node(
+            find_node(root, resource_suffix=":id/permission_allow_button"),
+            find_node(root, text="Allow"),
+            find_node(root, contains_text="While using the app"),
         )
         if allow is None:
             return
@@ -129,10 +133,10 @@ def finish_first_run_setup(timeout=50):
         root, _ = dump_ui()
         if find_node(root, resource_suffix=":id/navigation_home") is not None:
             return
-        update_skip = (
-            find_node(root, text="Skip this Update")
-            or find_node(root, text="Cancel")
-            or find_node(root, contains_text="Bỏ qua")
+        update_skip = first_node(
+            find_node(root, text="Skip this Update"),
+            find_node(root, text="Cancel"),
+            find_node(root, contains_text="Bỏ qua"),
         )
         if update_skip is not None:
             tap_node(update_skip)
@@ -230,13 +234,13 @@ def main():
     end = time.time() + 90
     while time.time() < end:
         root, xml = dump_ui()
-        launch = (
-            find_node(root, resource_suffix=":id/result_play_movie")
-            or find_node(root, resource_suffix=":id/result_play_movie_button")
-            or find_node(root, resource_suffix=":id/result_play_series")
-            or find_node(root, resource_suffix=":id/result_play_series_button")
-            or find_node(root, resource_suffix=":id/episode_text")
-            or find_node(root, text="Play Movie")
+        launch = first_node(
+            find_node(root, resource_suffix=":id/result_play_movie"),
+            find_node(root, resource_suffix=":id/result_play_movie_button"),
+            find_node(root, resource_suffix=":id/result_play_series"),
+            find_node(root, resource_suffix=":id/result_play_series_button"),
+            find_node(root, resource_suffix=":id/episode_text"),
+            find_node(root, text="Play Movie"),
         )
         if launch is not None:
             launch_label = launch.attrib.get("resource-id", "") or launch.attrib.get("text", "")
@@ -263,13 +267,13 @@ def main():
 
     if launch is None and launch_bounds is None:
         root, xml = dump_ui()
-        launch = (
-            find_node(root, resource_suffix=":id/result_play_movie")
-            or find_node(root, resource_suffix=":id/result_play_movie_button")
-            or find_node(root, resource_suffix=":id/result_play_series")
-            or find_node(root, resource_suffix=":id/result_play_series_button")
-            or find_node(root, resource_suffix=":id/episode_text")
-            or find_node(root, text="Play Movie")
+        launch = first_node(
+            find_node(root, resource_suffix=":id/result_play_movie"),
+            find_node(root, resource_suffix=":id/result_play_movie_button"),
+            find_node(root, resource_suffix=":id/result_play_series"),
+            find_node(root, resource_suffix=":id/result_play_series_button"),
+            find_node(root, resource_suffix=":id/episode_text"),
+            find_node(root, text="Play Movie"),
         )
         if launch is not None:
             launch_label = launch.attrib.get("resource-id", "") or launch.attrib.get("text", "")
