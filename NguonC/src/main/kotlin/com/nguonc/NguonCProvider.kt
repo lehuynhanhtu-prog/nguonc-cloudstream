@@ -401,6 +401,7 @@ class NguonCProvider : MainAPI() {
         response: JsonNode,
         detailUrl: String,
     ): List<EpisodeSource> {
+        // Legacy API response: movie.episodes[] or response.episodes[].
         val fromApi = parseServers(
             when {
                 movie.path("episodes").isArray -> movie.path("episodes")
@@ -410,17 +411,67 @@ class NguonCProvider : MainAPI() {
         )
         if (fromApi.isNotEmpty()) return fromApi
 
-        val episodeEndpoint = "$detailUrl/episodes"
-        val fallback = runCatching {
-            val text = app.get(
-                episodeEndpoint,
-                headers = playerHeaders(detailUrl),
-                referer = detailUrl,
-            ).text
-            mapper.readTree(text)
-        }.getOrNull() ?: return emptyList()
+        // Current NguonC redesign: episode data is exposed by data-episode-url.
+        val page = browserGet(detailUrl, "$mainUrl/", navigation = true)
+        if (page.code in 200..299 && page.text.isNotBlank()) {
+            val document = Jsoup.parse(page.text, page.finalUrl)
+            val episodeHref = document.selectFirst("[data-episode-url]")
+                ?.attr("data-episode-url")?.trim().orEmpty()
+            if (episodeHref.isNotBlank()) {
+                val endpoint = runCatching { URI(page.finalUrl).resolve(episodeHref).toString() }
+                    .getOrDefault(episodeHref)
+                val episodeJson = browserGet(endpoint, detailUrl)
+                if (episodeJson.code in 200..299 && episodeJson.text.isNotBlank()) {
+                    val parsed = runCatching { mapper.readTree(episodeJson.text) }.getOrNull()
+                    val servers = when {
+                        parsed == null -> emptyList()
+                        parsed.isArray -> parseServers(parsed)
+                        parsed.path("servers").isArray -> parseServers(parsed.path("servers"))
+                        parsed.path("episodes").isArray -> parseServers(parsed.path("episodes"))
+                        else -> emptyList()
+                    }
+                    if (servers.isNotEmpty()) {
+                        Log.i("NguonC", "episode data loaded from data-episode-url: ${servers.size} source(s)")
+                        return servers
+                    }
+                }
+            }
 
-        return parseServers(fallback.path("servers"))
+            // Some deployments still embed episode data directly in the page.
+            val inline = Regex(
+                """<script[^>]*id=["']nc-episode-data["'][^>]*>(.*?)</script>""",
+                setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL),
+            ).find(page.text)?.groupValues?.getOrNull(1)
+                ?: Regex(
+                    """(?:var|let|const)\s+episodes\s*=\s*(\[.*?\])\s*;""",
+                    setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL),
+                ).find(page.text)?.groupValues?.getOrNull(1)
+            if (!inline.isNullOrBlank()) {
+                val inlineJson = runCatching { mapper.readTree(inline) }.getOrNull()
+                val inlineServers = when {
+                    inlineJson == null -> emptyList()
+                    inlineJson.isArray -> parseServers(inlineJson)
+                    inlineJson.path("servers").isArray -> parseServers(inlineJson.path("servers"))
+                    else -> emptyList()
+                }
+                if (inlineServers.isNotEmpty()) {
+                    Log.i("NguonC", "episode data loaded from inline HTML: ${inlineServers.size} source(s)")
+                    return inlineServers
+                }
+            }
+        }
+
+        // Older deployments expose the conventional /episodes endpoint.
+        val fallback = runCatching { browserGet("$detailUrl/episodes", detailUrl) }.getOrNull()
+            ?: return emptyList()
+        if (fallback.code !in 200..299 || fallback.text.isBlank()) return emptyList()
+        val fallbackJson = runCatching { mapper.readTree(fallback.text) }.getOrNull()
+            ?: return emptyList()
+        return when {
+            fallbackJson.isArray -> parseServers(fallbackJson)
+            fallbackJson.path("servers").isArray -> parseServers(fallbackJson.path("servers"))
+            else -> emptyList()
+        }
     }
 
     private fun parseServers(servers: JsonNode): List<EpisodeSource> {
