@@ -215,13 +215,22 @@ class NguonCProvider : MainAPI() {
                 BrowserResponse(response.code, response.text, url)
             }.getOrNull()
         }
-        if (primary != null) return primary
+        // StreamC may reject the primary stack with HTTP 403 when its
+        // edge expects a fresh HTTP/2 connection. Retry those failures through
+        // Cronet, but keep the normal app network path first.
+        val retryWithCronet = primary == null ||
+            primary.code == 403 || primary.code == 421 ||
+            primary.code == 425 || primary.code in 500..599
+        if (!retryWithCronet) return primary!!
 
-        // Cronet is only a fallback. It can ignore some Android proxy routes,
-        // which previously caused loadLinks() to hang forever on the embed URL.
-        return withTimeoutOrNull(18_000L) {
+        val alternate = withTimeoutOrNull(18_000L) {
             cronetRequest(url, "GET", headers)
-        } ?: BrowserResponse(599, "", url)
+        }
+        if (alternate != null && alternate.code in 200..299) {
+            Log.i("NguonC", "GET recovered with Cronet after primary edge failure")
+            return alternate
+        }
+        return primary ?: alternate ?: BrowserResponse(599, "", url)
     }
 
     private suspend fun browserPostJson(
@@ -247,11 +256,21 @@ class NguonCProvider : MainAPI() {
                 BrowserResponse(response.code, response.text, url)
             }.getOrNull()
         }
-        if (primary != null) return primary
+        // The bootstrap endpoint uses the same HTTP/2-protected edge;
+        // retry protocol/edge failures through Cronet as well.
+        val retryWithCronet = primary == null ||
+            primary.code == 403 || primary.code == 421 ||
+            primary.code == 425 || primary.code in 500..599
+        if (!retryWithCronet) return primary!!
 
-        return withTimeoutOrNull(18_000L) {
+        val alternate = withTimeoutOrNull(18_000L) {
             cronetRequest(url, "POST", headers, body)
-        } ?: BrowserResponse(599, "", url)
+        }
+        if (alternate != null && alternate.code in 200..299) {
+            Log.i("NguonC", "POST recovered with Cronet after primary edge failure")
+            return alternate
+        }
+        return primary ?: alternate ?: BrowserResponse(599, "", url)
     }
 
     private fun cacheManifest(playlist: String, referer: String): String {
