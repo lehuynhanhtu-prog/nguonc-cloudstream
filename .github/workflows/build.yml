@@ -54,8 +54,8 @@ jobs:
           set -euo pipefail
           rm -rf publish
           mkdir -p publish
-          find . -type f -name '*.cs3' -exec cp {} publish/ \;
-          find . -type f -path '*/build/*.jar' -exec cp {} publish/ \;
+          find . -type f -name '*.cs3' -exec cp {} publish/ \\\;
+          find . -type f -path '*/build/*.jar' -exec cp {} publish/ \\\;
           cp build/plugins.json publish/plugins.json
           cp repo.json publish/repo.json
           cp catalog/mystream.json publish/mystream.json
@@ -70,7 +70,7 @@ jobs:
           path: publish/
 
       - name: Publish builds branch
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
         uses: peaceiris/actions-gh-pages@v4
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
@@ -103,8 +103,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          curl -fL --retry 3 \
-            https://github.com/recloudstream/cloudstream/releases/download/v4.8.0/4.8.0.apk \
+          curl -fL --retry 3 \\
+            https://github.com/recloudstream/cloudstream/releases/download/v4.8.0/4.8.0.apk \\
             -o /tmp/cloudstream.apk
           echo "348c3f09551f2dda4fba25ba348928ee7b82a47ce98a6b1eae3295d4c127877c  /tmp/cloudstream.apk" | sha256sum -c -
 
@@ -148,8 +148,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          curl -fL --retry 3 \
-            https://github.com/recloudstream/cloudstream/releases/download/v4.8.0/4.8.0.apk \
+          curl -fL --retry 3 \\
+            https://github.com/recloudstream/cloudstream/releases/download/v4.8.0/4.8.0.apk \\
             -o /tmp/cloudstream.apk
           echo "348c3f09551f2dda4fba25ba348928ee7b82a47ce98a6b1eae3295d4c127877c  /tmp/cloudstream.apk" | sha256sum -c -
 
@@ -164,8 +164,7 @@ jobs:
       - name: Run MyStream inside official CloudStream
         uses: reactivecircus/android-emulator-runner@v2
         env:
-          CLOUDSTREAM_APK: /tmp/cloudstream.apk
-          PLUGIN_CS3: /tmp/nguonc-build/MyStream.cs3
+          CLOUDSTREAM_APK: /tmp/nguonc-build/MyStream.cs3
         with:
           api-level: 30
           arch: x86_64
