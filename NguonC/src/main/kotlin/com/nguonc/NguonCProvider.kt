@@ -743,7 +743,7 @@ class NguonCProvider : MainAPI() {
                 val directUrl = URI(embedUrl).resolve(direct).toString()
                 if (directUrl.contains(".m3u8", true)) {
                     val directPlaylist = browserGet(directUrl, embedUrl)
-                    if (directPlaylist.code in 200..299 && directPlaylist.text.contains("#EXTM3U")) {
+                    if (directPlaylist.code in 200..299 && (directPlaylist.text.contains("#EXTM3U") || directPlaylist.text.contains("#ENC-AESGCM"))) {
                         if (directPlaylist.text.contains("#ENC-AESGCM")) {
                             val videoHash = Regex("""[?&]hash=([0-9a-fA-F]+)""")
                                 .find(directUrl)?.groupValues?.getOrNull(1)
