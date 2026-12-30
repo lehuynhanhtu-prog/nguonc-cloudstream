@@ -541,12 +541,27 @@ class NguonCProvider : MainAPI() {
         suspend fun emitSource(source: EpisodeSource): Boolean {
             Log.i("NguonC", "emitSource server=${source.server} direct=${source.direct.isNotBlank()} embed=${source.embed.take(120)}")
             if (source.direct.isNotBlank()) {
+                val directUrl = runCatching {
+                    URI(referer).resolve(source.direct.trim()).toString()
+                }.getOrDefault(source.direct.trim())
+                val directUri = runCatching { URI(directUrl) }.getOrNull()
+                if (directUri?.scheme !in listOf("http", "https")) {
+                    Log.w("NguonC", "Ignoring invalid direct URL from server=${source.server}")
+                    return false
+                }
+                val directType = when {
+                    directUrl.substringBefore('?').substringBefore('#').endsWith(".m3u8", true) ->
+                        ExtractorLinkType.M3U8
+                    directUrl.substringBefore('?').substringBefore('#').endsWith(".mp4", true) ->
+                        ExtractorLinkType.VIDEO
+                    else -> ExtractorLinkType.M3U8
+                }
                 callback(
                     newExtractorLink(
                         name,
                         "$name - ${source.server}",
-                        source.direct,
-                        type = ExtractorLinkType.M3U8,
+                        directUrl,
+                        type = directType,
                     ) {
                         this.referer = referer
                         quality = Qualities.Unknown.value
@@ -612,27 +627,30 @@ class NguonCProvider : MainAPI() {
             return extracted
         }
 
-        // First attempt the source received with the detail response.
+        // Try every server in the episode payload. Some titles expose a working
+        // link only on a later server, so do not stop after the first callback.
+        var emitted = false
         for (source in sources) {
-            if (emitSource(source)) return true
+            if (emitSource(source)) emitted = true
         }
+        if (emitted) return true
 
-        // Current NguonC website refreshes episode/embed URLs from /episodes.
-        // If every cached/detail source failed, request a fresh source at play time.
+        // If cached/detail links are stale, refresh this exact episode at play time.
+        val firstSource = sources.firstOrNull()
         val refreshed = refreshEpisodeSources(
             referer = referer,
-            wantedKey = sources.firstOrNull()?.key,
-            wantedLabel = sources.firstOrNull()?.label,
+            wantedKey = firstSource?.key,
+            wantedLabel = firstSource?.label,
         )
         for (source in refreshed) {
-            if (emitSource(source)) return true
+            if (emitSource(source)) emitted = true
         }
 
-        Log.e(
+        Log.i(
             "NguonC",
-            "loadLinks: no playable links original=${sources.size} refreshed=${refreshed.size}",
+            "loadLinks: emitted=$emitted original=${sources.size} refreshed=${refreshed.size}",
         )
-        return false
+        return emitted
     }
 
     private suspend fun resolveStreamCWithWebView(
