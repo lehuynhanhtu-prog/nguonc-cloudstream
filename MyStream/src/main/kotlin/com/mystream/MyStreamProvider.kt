@@ -394,13 +394,8 @@ class MyStreamProvider : MainAPI() {
     private fun archiveDirectUrl(identifier: String, fileName: String): String =
         archiveDownloadUrl + "/" + pathEncode(identifier) + "/" + pathEncode(fileName)
 
-    private fun archiveQuality(fileName: String): String {
-        val match = Regex("(2160|1440|1080|720|480|360|240)p", RegexOption.IGNORE_CASE)
-            .find(fileName)
-            ?.groupValues
-            ?.getOrNull(1)
-        return match?.plus("p").orEmpty()
-    }
+    private fun archiveHeight(file: JsonNode): Int =
+        MediaNaming.videoHeight(file.path("height").asInt(0), file.textValue("name"))
 
     private suspend fun loadArchiveItem(identifier: String): LoadResponse? {
         val root = fetchJson(archiveMetadataUrl + "/" + pathEncode(identifier)) ?: return null
@@ -432,9 +427,10 @@ class MyStreamProvider : MainAPI() {
             }
             .orEmpty()
             .sortedWith(
-                compareBy<JsonNode> {
-                    if (it.textValue("source").equals("derivative", true)) 0 else 1
-                }.thenBy { it.path("size").asLong(Long.MAX_VALUE) }
+                // Sharpest first. At equal height prefer the web-ready derivative, then the higher bitrate.
+                compareByDescending<JsonNode> { archiveHeight(it) }
+                    .thenBy { if (it.textValue("source").equals("derivative", true)) 0 else 1 }
+                    .thenByDescending { it.path("size").asLong(0L) }
             )
 
         if (files.isEmpty()) return null
@@ -448,11 +444,12 @@ class MyStreamProvider : MainAPI() {
             source.put("name", "Internet Archive - " + format)
             source.put("url", archiveDirectUrl(identifier, fileName))
             source.put("type", "video")
-            source.put("quality", archiveQuality(fileName))
+            source.put("quality", archiveHeight(file).takeIf { it > 0 }?.let { "${it}p" }.orEmpty())
             sources.add(source)
         }
 
-        val subtitles = mapper.createArrayNode()
+        val videoNames = files.map { it.textValue("name") }
+        val foundSubtitles = mutableListOf<ObjectNode>()
         root.path("files").takeIf { it.isArray }?.forEach { file ->
             val fileName = file.textValue("name")
             if (!fileName.endsWith(".vtt", true) && !fileName.endsWith(".srt", true)) {
@@ -460,10 +457,14 @@ class MyStreamProvider : MainAPI() {
             }
             val subtitle = mapper.createObjectNode()
             subtitle.put("name", fileName.substringBeforeLast('.'))
-            subtitle.put("lang", "Sub")
+            subtitle.put("lang", MediaNaming.subtitleLanguage(fileName, videoNames))
             subtitle.put("url", archiveDirectUrl(identifier, fileName))
-            subtitles.add(subtitle)
+            foundSubtitles.add(subtitle)
         }
+        val subtitles = mapper.createArrayNode()
+        foundSubtitles
+            .sortedBy { if (it.textValue("lang") == "Vietnamese") 0 else 1 }
+            .forEach { subtitles.add(it) }
 
         payload.set<JsonNode>("sources", sources)
         payload.set<JsonNode>("subtitles", subtitles)
@@ -531,11 +532,12 @@ class MyStreamProvider : MainAPI() {
             if (!enabled(subtitle)) return@forEach
             val url = subtitle.textValue("url")
             if (!url.startsWith("http://") && !url.startsWith("https://")) return@forEach
+            val label = subtitle.textValue("lang")
+                .ifBlank { subtitle.textValue("name") }
+                .ifBlank { MediaNaming.UNKNOWN_SUBTITLE }
             subtitleCallback(
                 newSubtitleFile(
-                    subtitle.textValue("lang")
-                        .ifBlank { subtitle.textValue("name") }
-                        .ifBlank { "Sub" },
+                    MediaNaming.languageName(label) ?: label,
                     url,
                 )
             )

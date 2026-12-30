@@ -16,7 +16,7 @@
         "Hoạt hình",
         "Mẫu công khai"
       ],
-      "poster": "https://storage.googleapis.com/gtv-videos-bucket/sample/images/BigBuckBunny.jpg",
+      "poster": "https://archive.org/services/img/BigBuckBunny_124",
       "plot": "Phim mẫu công khai dùng để kiểm tra MyStream v2 và nhiều nguồn HLS.",
       "tags": [
         "Mẫu",
@@ -54,7 +54,7 @@
         "Khoa học viễn tưởng",
         "Mẫu công khai"
       ],
-      "poster": "https://storage.googleapis.com/gtv-videos-bucket/sample/images/TearsOfSteel.jpg",
+      "poster": "https://archive.org/services/img/Tears-of-Steel",
       "plot": "Nội dung mẫu HLS công khai để kiểm tra phát phim và track caption trong manifest.",
       "tags": [
         "Mẫu",
@@ -85,7 +85,7 @@
         "Phim bộ",
         "Mẫu"
       ],
-      "poster": "https://storage.googleapis.com/gtv-videos-bucket/sample/images/ElephantsDream.jpg",
+      "poster": "https://archive.org/services/img/ElephantsDream",
       "plot": "Phim bộ mẫu để kiểm tra danh sách tập, mùa, nguồn phát riêng theo từng tập và phụ đề theo tập.",
       "tags": [
         "Series",
@@ -98,7 +98,7 @@
           "season": 1,
           "episode": 1,
           "name": "Tập 1 - Big Buck Bunny",
-          "poster": "https://storage.googleapis.com/gtv-videos-bucket/sample/images/BigBuckBunny.jpg",
+          "poster": "https://archive.org/services/img/BigBuckBunny_124",
           "sources": [
             {
               "name": "HLS Adaptive",
@@ -113,7 +113,7 @@
           "season": 1,
           "episode": 2,
           "name": "Tập 2 - Tears of Steel",
-          "poster": "https://storage.googleapis.com/gtv-videos-bucket/sample/images/TearsOfSteel.jpg",
+          "poster": "https://archive.org/services/img/Tears-of-Steel",
           "sources": [
             {
               "name": "HLS Tears of Steel",
@@ -128,7 +128,6 @@
           "season": 2,
           "episode": 1,
           "name": "Tập 1 - ARTE China",
-          "poster": "https://storage.googleapis.com/gtv-videos-bucket/sample/images/ForBiggerEscapes.jpg",
           "sources": [
             {
               "name": "HLS ARTE",
@@ -155,7 +154,7 @@
         "Anime",
         "Mẫu"
       ],
-      "poster": "https://storage.googleapis.com/gtv-videos-bucket/sample/images/Sintel.jpg",
+      "poster": "https://archive.org/services/img/Sintel",
       "plot": "Mục mẫu để kiểm tra phân loại Anime và nhiều tập. Video bên trong là stream test công khai.",
       "tags": [
         "Anime",
