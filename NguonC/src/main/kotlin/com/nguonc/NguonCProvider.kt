@@ -556,6 +556,10 @@ class NguonCProvider : MainAPI() {
                         ExtractorLinkType.VIDEO
                     else -> ExtractorLinkType.M3U8
                 }
+                val videoHash = Regex("""[?&]hash=([0-9a-fA-F]+)""")
+                    .find(source.direct)?.groupValues?.getOrNull(1)
+                    ?: Regex("""[?&]hash=([0-9a-fA-F]+)""")
+                        .find(source.embed)?.groupValues?.getOrNull(1)
                 callback(
                     newExtractorLink(
                         name,
@@ -566,6 +570,15 @@ class NguonCProvider : MainAPI() {
                         this.referer = referer
                         quality = Qualities.Unknown.value
                         headers = playerHeaders(referer)
+                        if (directType == ExtractorLinkType.M3U8 && !videoHash.isNullOrBlank()) {
+                            extractorData = mapper.writeValueAsString(
+                                mapOf(
+                                    "kind" to "streamc_remote",
+                                    "videoHash" to videoHash,
+                                    "playlistUrl" to directUrl,
+                                )
+                            )
+                        }
                     }
                 )
                 return true
@@ -661,7 +674,7 @@ class NguonCProvider : MainAPI() {
             Log.i("NguonC", "trying WebView resolver for $embedUrl")
             val resolver = WebViewResolver(
                 interceptUrl = Regex(
-                    """(?i)(?:\\.m3u8(?:[?#]|$)|/[^?#]*playlist[^?#]*(?:[?#]|$))"""
+                    """(?i)(?:\.m3u8(?:[?#]|$)|/[^?#]*playlist[^?#]*(?:[?#]|$))"""
                 ),
                 userAgent = null,
                 useOkhttp = false,
@@ -731,15 +744,32 @@ class NguonCProvider : MainAPI() {
                 if (directUrl.contains(".m3u8", true)) {
                     val directPlaylist = browserGet(directUrl, embedUrl)
                     if (directPlaylist.code in 200..299 && directPlaylist.text.contains("#EXTM3U")) {
-                        val absolute = absolutizePlaylist(directPlaylist.text, directPlaylist.finalUrl)
-                        val key = cacheManifest(absolute, embedUrl)
-                        return@runCatching ResolvedStream(
-                            url = "https://nguonc.local/hls/$key/master.m3u8",
-                            referer = embedUrl,
-                            type = ExtractorLinkType.M3U8,
-                            headers = playerHeaders(embedUrl),
-                            manifestKey = key,
-                        )
+                        if (directPlaylist.text.contains("#ENC-AESGCM")) {
+                            val videoHash = Regex("""[?&]hash=([0-9a-fA-F]+)""")
+                                .find(directUrl)?.groupValues?.getOrNull(1)
+                                ?: Regex("""[?&]hash=([0-9a-fA-F]+)""")
+                                    .find(embedUrl)?.groupValues?.getOrNull(1)
+                            if (!videoHash.isNullOrBlank()) {
+                                return@runCatching ResolvedStream(
+                                    url = directUrl,
+                                    referer = embedUrl,
+                                    type = ExtractorLinkType.M3U8,
+                                    headers = playerHeaders(embedUrl),
+                                    manifestKey = null,
+                                    videoHash = videoHash,
+                                )
+                            }
+                        } else {
+                            val absolute = absolutizePlaylist(directPlaylist.text, directPlaylist.finalUrl)
+                            val key = cacheManifest(absolute, embedUrl)
+                            return@runCatching ResolvedStream(
+                                url = "https://nguonc.local/hls/$key/master.m3u8",
+                                referer = embedUrl,
+                                type = ExtractorLinkType.M3U8,
+                                headers = playerHeaders(embedUrl),
+                                manifestKey = key,
+                            )
+                        }
                     }
                 }
                 return@runCatching ResolvedStream(
