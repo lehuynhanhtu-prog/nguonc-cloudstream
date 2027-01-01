@@ -339,16 +339,39 @@ class NguonCProvider : MainAPI() {
         }
     }
 
+    // NguonC's documented API normally returns root.items. Some deployments
+    // wrap the same payload in data.items; accept both without assuming a shape.
+    private fun responseItems(root: JsonNode?): JsonNode {
+        if (root == null || root.isNull) return mapper.createArrayNode()
+        val candidates = listOf(
+            root.path("items"),
+            root.path("data").path("items"),
+            root.path("data").path("data").path("items"),
+        )
+        return candidates.firstOrNull { it.isArray } ?: mapper.createArrayNode()
+    }
+
+    private fun responseMovie(root: JsonNode?): JsonNode {
+        if (root == null || root.isNull) return mapper.createObjectNode()
+        val candidates = listOf(
+            root.path("movie"),
+            root.path("data").path("movie"),
+            root.path("data"),
+        )
+        return candidates.firstOrNull { it.isObject && (it.has("slug") || it.has("episodes")) }
+            ?: mapper.createObjectNode()
+    }
+
     override suspend fun getMainPage(page: Int, request: MainPageRequest): HomePageResponse {
         val response = api("${request.data}?page=$page")
-        val entries = response?.path("items")?.mapNotNull(::toSearchResponse).orEmpty()
+        val entries = responseItems(response).mapNotNull(::toSearchResponse)
         return newHomePageResponse(request.name, entries)
     }
 
     override suspend fun search(query: String): List<SearchResponse> {
         val encoded = URLEncoder.encode(query, "UTF-8")
         val response = api("films/search?keyword=$encoded&page=1")
-        return response?.path("items")?.mapNotNull(::toSearchResponse).orEmpty()
+        return responseItems(response).mapNotNull(::toSearchResponse)
     }
 
     override suspend fun load(url: String): LoadResponse? {
@@ -356,8 +379,8 @@ class NguonCProvider : MainAPI() {
         if (slug.isBlank()) return null
 
         val response = api("film/${URLEncoder.encode(slug, "UTF-8")}") ?: return null
-        val movie = response.path("movie")
-        if (movie.isMissingNode || movie.isNull) return null
+        val movie = responseMovie(response)
+        if (movie.isMissingNode || movie.isNull || movie.isMissingNode || !movie.isObject) return null
 
         val resolvedSlug = movie.value("slug").ifBlank { slug }
         val detailUrl = "$mainUrl/phim/$resolvedSlug"
@@ -931,7 +954,6 @@ class NguonCProvider : MainAPI() {
                 }
                 if (videoHash.isBlank()) return@runCatching null
 
-                val embedHost = runCatching { URI(embedUrl).host }.getOrNull()
                 val playlistHost = runCatching { URI(playlistUrl).host }.getOrNull()
                 if (embedHost.isNullOrBlank() || playlistHost != embedHost) {
                     Log.w("NguonC", "bootstrap playlist host mismatch")
