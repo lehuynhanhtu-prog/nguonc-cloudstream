@@ -865,9 +865,19 @@ class NguonCProvider : MainAPI() {
                 val rawApi = meta.value("api")
                 if (rawApi.isBlank()) return@runCatching null
 
+                // The bootstrap AES-GCM AAD is derived from the exact API
+                // string embedded by the player, NOT the resolved request URL.
+                // Resolving a relative api href before key derivation changes the
+                // AAD and makes every otherwise-valid bootstrap envelope fail.
                 val bootstrapApi = URI(embedUrl).resolve(rawApi).toString()
                 val embedOrigin = originOf(embedUrl)
                 val movieOrigin = originOf(movieUrl)
+                val apiHost = runCatching { URI(bootstrapApi).host }.getOrNull()
+                val embedHost = runCatching { URI(embedUrl).host }.getOrNull()
+                if (apiHost.isNullOrBlank() || !apiHost.equals(embedHost, ignoreCase = true)) {
+                    Log.w("NguonC", "bootstrap API host mismatch")
+                    return@runCatching null
+                }
                 val bootstrapBody = mapOf<String, Any>(
                     "action" to "bootstrap",
                     "referrer" to movieUrl.take(4096),
@@ -896,13 +906,18 @@ class NguonCProvider : MainAPI() {
                     decryptBootstrap(
                         envelope.value("iv"),
                         envelope.value("data"),
-                        bootstrapApi,
+                        rawApi,
                     )
                 } else {
                     bootstrapResponse.text
                 }
 
                 val opened = mapper.readTree(openedText)
+                if (opened.path("turnstileEnabled").asBoolean(false) &&
+                    !opened.path("preissued").isObject) {
+                    Log.w("NguonC", "bootstrap requires Turnstile; no preissued grant")
+                    return@runCatching null
+                }
                 val playlistUrl = opened.path("preissued").value("playlist")
                 Log.i("NguonC", "bootstrap opened playlist=${playlistUrl.take(180)} turnstile=${opened.path("turnstileEnabled").asBoolean(false)}")
                 if (playlistUrl.isBlank()) {
