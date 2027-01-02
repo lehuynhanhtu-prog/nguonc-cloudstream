@@ -212,7 +212,7 @@ class NguonCProvider : MainAPI() {
                     headers = headers,
                     referer = referer,
                 )
-                BrowserResponse(response.code, response.text, url)
+                BrowserResponse(response.code, response.text, response.url)
             }.getOrNull()
         }
         // StreamC may reject the primary stack with HTTP 403 when its
@@ -253,7 +253,7 @@ class NguonCProvider : MainAPI() {
                     requestBody = body.toRequestBody("application/json".toMediaType()),
                     headers = headers + ("Referer" to referer),
                 )
-                BrowserResponse(response.code, response.text, url)
+                BrowserResponse(response.code, response.text, response.url)
             }.getOrNull()
         }
         // The bootstrap endpoint uses the same HTTP/2-protected edge;
@@ -804,7 +804,7 @@ class NguonCProvider : MainAPI() {
 
             ResolvedStream(
                 url = "https://nguonc.local/hls/$key/master.m3u8",
-                referer = embedUrl,
+                referer = effectiveEmbedUrl,
                 type = ExtractorLinkType.M3U8,
                 headers = playerHeaders(embedUrl),
                 manifestKey = key,
@@ -832,8 +832,9 @@ class NguonCProvider : MainAPI() {
             }
             val embedHtml = embedResponse.text
 
+            val effectiveEmbedUrl = embedResponse.finalUrl.ifBlank { embedUrl }
             findDirectMedia(embedHtml)?.let { direct ->
-                val directUrl = URI(embedUrl).resolve(direct).toString()
+                val directUrl = URI(effectiveEmbedUrl).resolve(direct).toString()
                 if (directUrl.contains(".m3u8", true)) {
                     val directPlaylist = browserGet(directUrl, embedUrl)
                     if (directPlaylist.code in 200..299 && (directPlaylist.text.contains("#EXTM3U") || directPlaylist.text.contains("#ENC-AESGCM"))) {
@@ -954,9 +955,10 @@ class NguonCProvider : MainAPI() {
                 }
                 if (videoHash.isBlank()) return@runCatching null
 
-                val playlistHost = runCatching { URI(playlistUrl).host }.getOrNull()
-                if (embedHost.isNullOrBlank() || playlistHost != embedHost) {
-                    Log.w("NguonC", "bootstrap playlist host mismatch")
+                val playlistUri = runCatching { URI(playlistUrl) }.getOrNull()
+                if (playlistUri?.scheme !in listOf("http", "https") ||
+                    playlistUri.host.isNullOrBlank()) {
+                    Log.w("NguonC", "bootstrap returned an invalid playlist URL")
                     return@runCatching null
                 }
 
@@ -967,7 +969,7 @@ class NguonCProvider : MainAPI() {
                 // OkHttp interceptor when Media3 actually requests the manifest.
                 return@runCatching ResolvedStream(
                     url = playlistUrl,
-                    referer = embedUrl,
+                    referer = effectiveEmbedUrl,
                     type = ExtractorLinkType.M3U8,
                     headers = playerHeaders(embedUrl),
                     manifestKey = null,
