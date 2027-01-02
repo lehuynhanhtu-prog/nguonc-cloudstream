@@ -1,8 +1,8 @@
-version = 74
+version = 75
 
 cloudstream {
     language = "vi"
-    description = "NguonC 7.4 provider for CloudStream"
+    description = "NguonC 7.5 provider for CloudStream"
     authors = listOf("lehuynhanhtu-prog")
     status = 1
     tvTypes = listOf("Movie", "TvSeries", "Anime")
